@@ -83,11 +83,24 @@ a {
   text-decoration: none;
 }
 
-.brand > img {
+.brand-logo {
   width: 220px;
   max-width: 100%;
-  height: auto;
+  aspect-ratio: 5 / 2;
   flex: 0 0 auto;
+  overflow: hidden;
+  position: relative;
+}
+
+.brand-logo img {
+  /* El original deja espacio transparente alrededor de la marca. */
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 200%;
+  max-width: none;
+  height: auto;
+  transform: translate(-50%, -50%);
 }
 
 .brand-divider {
@@ -653,7 +666,7 @@ a {
     gap: 12px;
   }
 
-  .brand > img {
+  .brand-logo {
     width: 120px;
   }
 
