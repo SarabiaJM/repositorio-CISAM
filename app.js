@@ -228,7 +228,9 @@ const FIELDS = Object.freeze({
   space: 'Espacio de realización',
   nameVa: "Nom de l'activitat / acció / iniciativa [VA]",
   descriptionVa: "Descripció de l'Activitat / Acció / Iniciativa [VA]",
-  urlVa: 'Adreça web / URL específica [VA]'
+  urlVa: 'Adreça web / URL específica [VA]',
+  unitVa: 'Vicerectorat / Unitat Funcional Dependent [VA]',
+  technicalVa: 'Denominació de la Unitat Tècnica, Gestora o Administrativa [VA]'
 });
 
 const REQUIRED_FIELDS = Object.freeze([
@@ -254,7 +256,9 @@ const LOCALIZED_FIELDS = deepFreeze({
   va: {
     name: FIELDS.nameVa,
     description: FIELDS.descriptionVa,
-    url: FIELDS.urlVa
+    url: FIELDS.urlVa,
+    unit: FIELDS.unitVa,
+    technical: FIELDS.technicalVa
   }
 });
 
@@ -272,7 +276,9 @@ const SEARCH_FIELD_KEYS = Object.freeze([
   'id',
   'university',
   'unit',
+  'unitVa',
   'technical',
+  'technicalVa',
   'name',
   'nameVa',
   'description',
@@ -1111,9 +1117,7 @@ function renderFieldValue(container, key, value) {
 }
 
 function renderDetailField(row, key, labelKey) {
-  const sourceValue = ['description', 'url'].includes(key)
-    ? localizedColumn(row, key)
-    : column(row, FIELDS[key]);
+  const sourceValue = localizedColumn(row, key);
   const value = display(sourceValue);
   if (!value) return null;
 
