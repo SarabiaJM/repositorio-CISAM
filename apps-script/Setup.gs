@@ -55,7 +55,13 @@ function vincularFormularioAlLibroConfigurado() {
   const ui = SpreadsheetApp.getUi();
   const spreadsheet = cisamSpreadsheet_();
   const form = cisamForm_();
-  const currentDestination = form.getDestinationId();
+  // Forms lanza una excepción cuando aún no se ha elegido un destino.
+  let currentDestination = '';
+  try {
+    currentDestination = form.getDestinationId();
+  } catch (error) {
+    if (!/no response destination/i.test(String(error))) throw error;
+  }
   if (currentDestination === spreadsheet.getId()) {
     ui.alert('El formulario ya envía sus respuestas al libro configurado.');
     return;
@@ -85,6 +91,7 @@ function cisamValidateCoreSheets_(spreadsheet) {
 
 function cisamEnsureAdministrativeSheets_(spreadsheet) {
   cisamEnsureSheet_(spreadsheet, CISAM_CFG.SHEETS.PROCESSING, CISAM_CFG.PROCESSING_HEADERS);
+  cisamEnsureArchiveRequestTypeHeader_(spreadsheet.getSheetByName(CISAM_CFG.SHEETS.REQUESTS));
   const requests = cisamEnsureSheet_(spreadsheet, CISAM_CFG.SHEETS.REQUESTS, cisamRequestHeaders_());
   cisamEnsureSheet_(spreadsheet, CISAM_CFG.SHEETS.HISTORY, CISAM_CFG.HISTORY_HEADERS);
 
@@ -96,6 +103,20 @@ function cisamEnsureAdministrativeSheets_(spreadsheet) {
     .build();
   requests.getRange(2, statusColumn, Math.max(requests.getMaxRows() - 1, 1), 1).setDataValidation(rule);
   cisamFormatAdministrativeSheets_(spreadsheet);
+}
+
+/** Migra solo el esquema anterior exacto, conservando todas las filas existentes. */
+function cisamEnsureArchiveRequestTypeHeader_(sheet) {
+  if (!sheet || sheet.getLastRow() < 1) return;
+  const expected = cisamRequestHeaders_();
+  const previous = expected.slice(0, -1);
+  const current = sheet.getRange(1, 1, 1, Math.max(sheet.getLastColumn(), previous.length))
+    .getDisplayValues()[0].map(normalizeCisamHeader_);
+  if (previous.every(function (header, index) { return current[index] === header; }) &&
+      !current[previous.length]) {
+    if (sheet.getMaxColumns() < expected.length) sheet.insertColumnAfter(previous.length);
+    sheet.getRange(1, expected.length).setValue(expected[expected.length - 1]);
+  }
 }
 
 function cisamFormatAdministrativeSheets_(spreadsheet) {
@@ -141,6 +162,12 @@ function cisamEnsureSheet_(spreadsheet, name, headers) {
 function cisamConfigureForm_(form) {
   cisamFormItemCache_ = form.getItems();
   const sourceItems = {};
+  CISAM_FIELD_DEFS.filter(function (field) { return field.optionalNewQuestion; }).forEach(function (field) {
+    const item = cisamGetOrCreateFormItem_(form, field.optionalNewQuestion, field.formTitle, FormApp.ItemType.TEXT);
+    if (item.isRequired()) item.setRequired(false);
+    const help = 'Opcional. Indiqueu la denominació oficial en valencià, si està disponible.';
+    if (item.getHelpText() !== help) item.setHelpText(help);
+  });
   CISAM_CFG.FORM_SOURCE_ORDER.forEach(function (title) {
     sourceItems[title] = cisamFindUniqueFormItemByTitle_(form, title);
   });
@@ -152,6 +179,7 @@ function cisamConfigureForm_(form) {
     ;
   const pageChange = cisamGetOrCreateFormItem_(form, 'SECTION_CHANGE', CISAM_CFG.FORM.SECTION_CHANGE, FormApp.ItemType.PAGE_BREAK)
     ;
+  const pageArchive = cisamGetOrCreateFormItem_(form, 'SECTION_ARCHIVE', CISAM_CFG.FORM.SECTION_ARCHIVE, FormApp.ItemType.PAGE_BREAK);
   if (pageChange.getHelpText() !== CISAM_CFG.FORM.CHANGE_INSTRUCTION) {
     pageChange.setHelpText(CISAM_CFG.FORM.CHANGE_INSTRUCTION);
   }
@@ -159,21 +187,40 @@ function cisamConfigureForm_(form) {
     ;
   if (!selector.isRequired()) selector.setRequired(true);
   if (!selector.getChoices().length) selector.setChoiceValues(['Selector pendiente de actualización']);
+  const archiveSelector = cisamGetOrCreateFormItem_(form, 'SELECT_ARCHIVE_INITIATIVE',
+    CISAM_CFG.FORM.SELECT_ARCHIVE_INITIATIVE, FormApp.ItemType.LIST);
+  if (!archiveSelector.isRequired()) archiveSelector.setRequired(true);
+  if (!archiveSelector.getChoices().length) archiveSelector.setChoiceValues(['Selector pendiente de actualización']);
+  const archiveReason = cisamGetOrCreateFormItem_(form, 'ARCHIVE_REASON',
+    CISAM_CFG.FORM.ARCHIVE_REASON, FormApp.ItemType.PARAGRAPH_TEXT);
+  if (!archiveReason.isRequired()) archiveReason.setRequired(true);
   const justification = cisamGetOrCreateFormItem_(form, 'JUSTIFICATION', CISAM_CFG.FORM.JUSTIFICATION, FormApp.ItemType.PARAGRAPH_TEXT)
     ;
   if (!justification.isRequired()) justification.setRequired(true);
   const fields = cisamGetOrCreateFormItem_(form, 'FIELDS_TO_CHANGE', CISAM_CFG.FORM.FIELDS_TO_CHANGE, FormApp.ItemType.CHECKBOX)
     ;
-  const expectedFieldChoices = CISAM_FIELD_DEFS.map(function (field) { return field.header; });
+  // Las dos secciones comparten el orden visual castellano-valenciano.
+  // El índice original identifica las preguntas MOD ya guardadas en propiedades.
+  const fieldsByTitle = new Map(CISAM_FIELD_DEFS.map(function (field, index) {
+    return [field.formTitle, { field: field, propertyName: 'MOD_' + index }];
+  }));
+  const changeFields = CISAM_CFG.FORM_SOURCE_ORDER.map(function (title) {
+    return fieldsByTitle.get(title);
+  });
+  if (changeFields.some(function (entry) { return !entry; }) || new Set(changeFields).size !== CISAM_FIELD_DEFS.length) {
+    throw new Error('El orden del formulario no coincide con los campos modificables.');
+  }
+  const expectedFieldChoices = changeFields.map(function (entry) { return entry.field.header; });
   const currentFieldChoices = fields.getChoices().map(function (choice) { return choice.getValue(); });
   if (JSON.stringify(currentFieldChoices) !== JSON.stringify(expectedFieldChoices)) {
     fields.setChoiceValues(expectedFieldChoices);
   }
   if (!fields.isRequired()) fields.setRequired(true);
 
-  const modItems = CISAM_FIELD_DEFS.map(function (field, index) {
+  const modItems = changeFields.map(function (entry) {
+    const field = entry.field;
     const itemType = field.longText ? FormApp.ItemType.PARAGRAPH_TEXT : FormApp.ItemType.TEXT;
-    const item = cisamGetOrCreateFormItem_(form, 'MOD_' + index, CISAM_CFG.FORM.MOD_PREFIX + field.formTitle, itemType);
+    const item = cisamGetOrCreateFormItem_(form, entry.propertyName, CISAM_CFG.FORM.MOD_PREFIX + field.formTitle, itemType);
     if (field.longText) {
       const paragraph = item;
       if (paragraph.isRequired()) paragraph.setRequired(false);
@@ -189,7 +236,7 @@ function cisamConfigureForm_(form) {
   const ordered = [typeItem, pageNew]
     .concat(CISAM_CFG.FORM_SOURCE_ORDER.map(function (title) { return sourceItems[title]; }))
     .concat([pageChange, selector, justification, fields])
-    .concat(modItems);
+    .concat(modItems).concat([pageArchive, archiveSelector, archiveReason]);
 
   const orderedIds = {};
   ordered.forEach(function (item) { orderedIds[String(item.getId())] = true; });
@@ -210,9 +257,11 @@ function cisamConfigureForm_(form) {
   });
   pageNew.setGoToPage(FormApp.PageNavigationType.CONTINUE);
   pageChange.setGoToPage(FormApp.PageNavigationType.SUBMIT);
+  pageArchive.setGoToPage(FormApp.PageNavigationType.SUBMIT);
   typeItem.setChoices([
     typeItem.createChoice(CISAM_CFG.VALUES.REQUEST_NEW, pageNew),
-    typeItem.createChoice(CISAM_CFG.VALUES.REQUEST_CHANGE, pageChange)
+    typeItem.createChoice(CISAM_CFG.VALUES.REQUEST_CHANGE, pageChange),
+    typeItem.createChoice(CISAM_CFG.VALUES.REQUEST_ARCHIVE, pageArchive)
   ]);
 }
 
@@ -315,7 +364,7 @@ function cisamSetFormItemTitle_(item, title) {
   }
 }
 
-function actualizarSelectorIniciativas() {
+function actualizarSelectorIniciativas(resolvedInitiative) {
   const spreadsheet = cisamSpreadsheet_();
   const master = spreadsheet.getSheetByName(CISAM_CFG.SHEETS.MASTER);
   const map = cisamHeaderMap_(master, CISAM_CFG.MASTER_HEADERS);
@@ -336,7 +385,10 @@ function actualizarSelectorIniciativas() {
   rows.forEach(function (row) {
     const id = normalizeCisamHeader_(row[indexes.id]).toUpperCase();
     const idMatch = id.match(/^CISAM-(\d+)$/);
-    if (!idMatch || row[indexes.status] !== CISAM_CFG.VALUES.APPROVED || row[indexes.publish] !== CISAM_CFG.VALUES.YES) return;
+    const justResolved = resolvedInitiative && id === resolvedInitiative.id;
+    const status = justResolved ? resolvedInitiative.status : row[indexes.status];
+    const publish = justResolved ? resolvedInitiative.publish : row[indexes.publish];
+    if (!idMatch || status !== CISAM_CFG.VALUES.APPROVED || publish !== CISAM_CFG.VALUES.YES) return;
     if (!byId[id]) {
       byId[id] = {
         id: id,
@@ -354,6 +406,9 @@ function actualizarSelectorIniciativas() {
   const selectorItem = cisamFindUniqueFormItemByTitle_(form, CISAM_CFG.FORM.SELECT_INITIATIVE);
   const selector = typeof selectorItem.asListItem === 'function' ? selectorItem.asListItem() : selectorItem;
   selector.setChoiceValues(options);
+  const archiveItem = cisamFindUniqueFormItemByTitle_(form, CISAM_CFG.FORM.SELECT_ARCHIVE_INITIATIVE);
+  const archiveSelector = typeof archiveItem.asListItem === 'function' ? archiveItem.asListItem() : archiveItem;
+  archiveSelector.setChoiceValues(options);
   return { count: options.length, options: options };
 }
 
