@@ -15,7 +15,8 @@ function procesarEnvioFormulario(e) {
     if (!responseId) throw new Error('Google Forms no ha facilitado un ID único de respuesta.');
     const answers = cisamFormAnswers_(response);
     requestType = cisamAnswer_(answers, CISAM_CFG.FORM.TYPE);
-    if ([CISAM_CFG.VALUES.REQUEST_NEW, CISAM_CFG.VALUES.REQUEST_CHANGE].indexOf(requestType) === -1) {
+    if ([CISAM_CFG.VALUES.REQUEST_NEW, CISAM_CFG.VALUES.REQUEST_CHANGE,
+        CISAM_CFG.VALUES.REQUEST_ARCHIVE].indexOf(requestType) === -1) {
       throw new Error('Tipo de solicitud no reconocido: "' + requestType + '".');
     }
 
@@ -26,8 +27,10 @@ function procesarEnvioFormulario(e) {
 
     if (requestType === CISAM_CFG.VALUES.REQUEST_NEW) {
       cisamProcessNewInitiative_(response, answers, responseId);
-    } else {
+    } else if (requestType === CISAM_CFG.VALUES.REQUEST_CHANGE) {
       cisamProcessChangeRequest_(response, answers, responseId);
+    } else {
+      cisamProcessArchiveRequest_(response, answers, responseId);
     }
   } catch (error) {
     try {
@@ -70,7 +73,8 @@ function cisamWasProcessed_(responseId) {
   const idIndex = map.column('ID único de respuesta de Google Forms') - 1;
   const resultIndex = map.column('Resultado') - 1;
   return values.some(function (row) {
-    return row[idIndex] === responseId && [CISAM_CFG.VALUES.NEW_OK, CISAM_CFG.VALUES.CHANGE_OK].indexOf(row[resultIndex]) !== -1;
+    return row[idIndex] === responseId && [CISAM_CFG.VALUES.NEW_OK, CISAM_CFG.VALUES.CHANGE_OK,
+      CISAM_CFG.VALUES.ARCHIVE_OK].indexOf(row[resultIndex]) !== -1;
   });
 }
 
@@ -167,6 +171,7 @@ function cisamProcessChangeRequest_(response, answers, responseId) {
   });
   row[requestMap.column('Estado de la solicitud') - 1] = CISAM_CFG.VALUES.PENDING;
   row[requestMap.column('Validación') - 1] = validation;
+  row[requestMap.column('Tipo de solicitud') - 1] = CISAM_CFG.VALUES.REQUEST_CHANGE;
 
   const registryRow = [
     responseId,
@@ -229,4 +234,54 @@ function cisamRegisterProcessingError_(responseId, requestType, error) {
   const range = registry.getRange(rowNumber, 1, 1, values[0].length);
   range.setNumberFormat('@');
   range.setValues(values);
+}
+
+/** Registra una petición pendiente; nunca archiva la iniciativa al enviar el formulario. */
+function cisamProcessArchiveRequest_(response, answers, responseId) {
+  const spreadsheet = cisamSpreadsheet_();
+  const master = spreadsheet.getSheetByName(CISAM_CFG.SHEETS.MASTER);
+  const requests = spreadsheet.getSheetByName(CISAM_CFG.SHEETS.REQUESTS);
+  const registry = spreadsheet.getSheetByName(CISAM_CFG.SHEETS.PROCESSING);
+  if (!master || !requests || !registry) throw new Error('Faltan hojas para registrar la solicitud de archivo.');
+  const masterMap = cisamHeaderMap_(master, CISAM_CFG.MASTER_HEADERS);
+  const requestHeaders = cisamRequestHeaders_();
+  const requestMap = cisamHeaderMap_(requests, requestHeaders);
+  cisamHeaderMap_(registry, CISAM_CFG.PROCESSING_HEADERS);
+  const selected = cisamAnswer_(answers, CISAM_CFG.FORM.SELECT_ARCHIVE_INITIATIVE);
+  const idMatch = selected.match(/\b(CISAM-\d+)\b/i);
+  if (!idMatch) throw new Error('No se ha podido identificar la iniciativa a archivar.');
+  const cisamId = idMatch[1].toUpperCase();
+  const masterRow = cisamFindMasterRowById_(master, masterMap, cisamId);
+  const current = master.getRange(masterRow, 1, 1, master.getLastColumn()).getDisplayValues()[0];
+  if (current[masterMap.column('Estado') - 1] !== CISAM_CFG.VALUES.APPROVED ||
+      current[masterMap.column('Publicar') - 1] !== CISAM_CFG.VALUES.YES) {
+    throw new Error('Solo se puede solicitar el archivo de una iniciativa aprobada y publicada.');
+  }
+  const reason = cisamAnswer_(answers, CISAM_CFG.FORM.ARCHIVE_REASON);
+  if (!reason) throw new Error('Indique el motivo de la solicitud de archivo.');
+  const requestId = cisamNextSequentialId_(requests, requestMap.column('ID de solicitud'),
+    /^CAMBIO-(\d+)$/i, 'CAMBIO-', 4);
+  const requestRowNumber = cisamNextDataRow_(requests, requestMap.column('ID de solicitud'));
+  const registryRowNumber = cisamNextDataRow_(registry, 1);
+  cisamEnsureRows_(requests, requestRowNumber);
+  cisamEnsureRows_(registry, registryRowNumber);
+  let respondentEmail = '';
+  try { respondentEmail = cisamText_(response.getRespondentEmail()); } catch (_) { respondentEmail = ''; }
+  const row = new Array(requestHeaders.length).fill('');
+  row[requestMap.column('ID de solicitud') - 1] = requestId;
+  row[requestMap.column('ID único de respuesta') - 1] = responseId;
+  row[requestMap.column('Fecha de solicitud') - 1] = cisamDateText_(response.getTimestamp());
+  row[requestMap.column('Correo de la persona solicitante') - 1] = respondentEmail;
+  row[requestMap.column('ID CISAM afectado') - 1] = cisamId;
+  row[requestMap.column('Identificación completa de la iniciativa seleccionada') - 1] = selected;
+  row[requestMap.column('Justificación') - 1] = reason;
+  row[requestMap.column('Estado de la solicitud') - 1] = CISAM_CFG.VALUES.PENDING;
+  row[requestMap.column('Validación') - 1] = 'Correcta';
+  row[requestMap.column('Tipo de solicitud') - 1] = CISAM_CFG.VALUES.REQUEST_ARCHIVE;
+  const registryRow = [responseId, cisamDateText_(new Date()),
+    CISAM_CFG.VALUES.REQUEST_ARCHIVE, requestId, CISAM_CFG.VALUES.ARCHIVE_OK, ''];
+  cisamBatchUpdate_(spreadsheet.getId(), [
+    cisamUpdateRowRequest_(requests.getSheetId(), requestRowNumber, 1, row),
+    cisamUpdateRowRequest_(registry.getSheetId(), registryRowNumber, 1, registryRow)
+  ]);
 }

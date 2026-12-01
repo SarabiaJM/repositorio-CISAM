@@ -126,6 +126,15 @@ function cisamAuditMaster_(master, result, issues) {
 }
 
 function cisamAuditPublication_(publication, master, result, issues) {
+  let masterMap;
+  try {
+    masterMap = cisamHeaderMap_(master, CISAM_CFG.MASTER_HEADERS);
+  } catch (error) {
+    issues.push('No se pudo comprobar la publicación: ' + error.message);
+    return;
+  }
+  const statusColumn = cisamColumnLetter_(masterMap.column('Estado'));
+  const publishColumn = cisamColumnLetter_(masterMap.column('Publicar'));
   const formula = publication.getRange('A1').getFormula();
   const normalizedFormula = formula.replace(/\s+/g, '');
   const header = publication.getRange(1, 1, 1, Math.max(publication.getLastColumn(), CISAM_CFG.PUBLIC_HEADERS.length)).getDisplayValues()[0];
@@ -137,17 +146,31 @@ function cisamAuditPublication_(publication, master, result, issues) {
     exportsThroughColumn: lastNonEmptyHeader,
     expectedPublicColumns: CISAM_CFG.PUBLIC_HEADERS.length,
     dataRows: dataRows,
-    requiresApproved: /INICIATIVAS!T2:T="Aprobada"/i.test(normalizedFormula),
-    requiresPublishYes: /INICIATIVAS!U2:U="Sí"/i.test(normalizedFormula),
+    requiresApproved: cisamAuditFormulaCondition_(normalizedFormula, statusColumn, CISAM_CFG.VALUES.APPROVED),
+    requiresPublishYes: cisamAuditFormulaCondition_(normalizedFormula, publishColumn, CISAM_CFG.VALUES.YES),
     keepsMultiResponseTransformations: (normalizedFormula.match(/REGEXREPLACE/gi) || []).length >= 3
   };
   if (!result.publication.formulaPresent) issues.push('Publicación!A1 no contiene la fórmula de publicación.');
-  if (lastNonEmptyHeader !== CISAM_CFG.PUBLIC_HEADERS.length) issues.push('Publicación no exporta exactamente A:S.');
+  if (lastNonEmptyHeader !== CISAM_CFG.PUBLIC_HEADERS.length ||
+      CISAM_CFG.PUBLIC_HEADERS.some(function (name, index) { return normalizeCisamHeader_(header[index]) !== name; })) {
+    issues.push('Los encabezados de Publicación no coinciden con el esquema público.');
+  }
   if (!result.publication.requiresApproved || !result.publication.requiresPublishYes) issues.push('La fórmula de Publicación no aplica simultáneamente Aprobada + Sí.');
   if (!result.publication.keepsMultiResponseTransformations) issues.push('La fórmula de Publicación no conserva todas las transformaciones multirrespuesta esperadas.');
   if (result.initiatives.publicableCount != null && dataRows !== result.initiatives.publicableCount) {
     issues.push('El número de filas publicadas (' + dataRows + ') no coincide con las iniciativas publicables (' + result.initiatives.publicableCount + ').');
   }
+}
+
+/** Comprueba referencias por la posición actual del encabezado, no por letras fijas. */
+function cisamAuditFormulaCondition_(formula, column, value) {
+  const escape = function (text) { return String(text).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); };
+  const sheet = CISAM_CFG.SHEETS.MASTER;
+  const sheetPattern = '(?:' + escape(sheet) + "|'" + escape(sheet.replace(/'/g, "''")) + "')";
+  const col = '\\$?' + escape(column);
+  const range = col + '\\$?2:' + col + '(?:\\$?\\d+)?';
+  const literal = escape(String(value).replace(/"/g, '""'));
+  return new RegExp(sheetPattern + '!' + range + '="' + literal + '"', 'i').test(formula);
 }
 
 function cisamAuditWrongValue_(spreadsheet, result, issues) {
@@ -175,7 +198,10 @@ function cisamAuditForm_(result, issues) {
     CISAM_CFG.FORM.TYPE,
     CISAM_CFG.FORM.SECTION_NEW,
     CISAM_CFG.FORM.SECTION_CHANGE,
+    CISAM_CFG.FORM.SECTION_ARCHIVE,
     CISAM_CFG.FORM.SELECT_INITIATIVE,
+    CISAM_CFG.FORM.SELECT_ARCHIVE_INITIATIVE,
+    CISAM_CFG.FORM.ARCHIVE_REASON,
     CISAM_CFG.FORM.JUSTIFICATION,
     CISAM_CFG.FORM.FIELDS_TO_CHANGE
   ].concat(CISAM_CFG.FORM_SOURCE_ORDER)
@@ -185,6 +211,7 @@ function cisamAuditForm_(result, issues) {
   });
   const typeItem = items.filter(function (item) { return normalizeCisamTitle_(item.getTitle()) === normalizeCisamTitle_(CISAM_CFG.FORM.TYPE); })[0];
   const selectorItem = items.filter(function (item) { return normalizeCisamTitle_(item.getTitle()) === normalizeCisamTitle_(CISAM_CFG.FORM.SELECT_INITIATIVE); })[0];
+  const archiveSelectorItem = items.filter(function (item) { return normalizeCisamTitle_(item.getTitle()) === normalizeCisamTitle_(CISAM_CFG.FORM.SELECT_ARCHIVE_INITIATIVE); })[0];
   const wrongOption = 'No especificado / No aplica / No aplica';
   const wrongOptions = [];
   items.forEach(function (item) {
@@ -193,12 +220,14 @@ function cisamAuditForm_(result, issues) {
     });
   });
   const selectorChoices = selectorItem ? selectorItem.asListItem().getChoices().map(function (choice) { return choice.getValue(); }) : [];
+  const archiveSelectorChoices = archiveSelectorItem ? archiveSelectorItem.asListItem().getChoices().map(function (choice) { return choice.getValue(); }) : [];
   result.form = {
     formId: form.getId(),
     itemCount: items.length,
     typeQuestionIsFirst: Boolean(typeItem && typeItem.getIndex() === 0),
     missingOrDuplicatedManagedTitles: duplicates,
     selectorCount: selectorChoices.length,
+    archiveSelectorCount: archiveSelectorChoices.length,
     wrongTripleOptionQuestions: wrongOptions,
     destinationId: form.getDestinationId() || ''
   };
@@ -207,6 +236,9 @@ function cisamAuditForm_(result, issues) {
   if (wrongOptions.length) issues.push('El valor erróneo triple persiste en opciones del formulario: ' + wrongOptions.join(', ') + '.');
   if (result.initiatives.publicableCount != null && selectorChoices.length !== result.initiatives.publicableCount) {
     issues.push('El selector contiene ' + selectorChoices.length + ' opciones y deberían ser ' + result.initiatives.publicableCount + '.');
+  }
+  if (JSON.stringify(selectorChoices) !== JSON.stringify(archiveSelectorChoices)) {
+    issues.push('Los selectores de modificación y archivo no tienen las mismas iniciativas.');
   }
 }
 
