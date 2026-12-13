@@ -40,14 +40,14 @@ function deepFreeze(value) {
 
 const TRANSLATIONS = deepFreeze({
   es: {
-    'page.title': 'Repositorio de Iniciativas en Salud Mental de las Universidades Valencianas',
+    'page.title': 'Repositorio de Iniciativas en Salud Mental',
     'page.description': 'Consulta de iniciativas universitarias de bienestar emocional y salud mental en las universidades valencianas.',
     'header.home': 'Inicio del repositorio',
-    'header.title': 'Repositorio de Iniciativas en Salud Mental\nde las Universidades Valencianas',
+    'header.title': 'Repositorio de Iniciativas en Salud Mental',
     'language.label': 'Idioma',
     'intro.eyebrow': 'RECURSOS UNIVERSITARIOS · COMUNITAT VALENCIANA',
     'intro.title': 'Iniciativas para el bienestar emocional',
-    'intro.description': 'Explora programas, recursos y acciones de las universidades valencianas para promover la salud mental de su comunidad.',
+    'intro.description': 'Explora programas, recursos y acciones de las instituciones valencianas de educación superior para la promoción de la salud mental.',
     'controls.eyebrow': 'EXPLORAR EL REPOSITORIO',
     'controls.title': 'Busca y filtra iniciativas',
     'filters.clear': 'Limpiar filtros',
@@ -123,14 +123,14 @@ const TRANSLATIONS = deepFreeze({
     'warning.canonical': 'Valor canónico sin traducción valenciana en {field}: {value}'
   },
   va: {
-    'page.title': 'Repositori d’Iniciatives en Salut Mental de les Universitats Valencianes',
+    'page.title': 'Repositori d’Iniciatives en Salut Mental',
     'page.description': 'Consulta d’iniciatives universitàries de benestar emocional i salut mental a les universitats valencianes.',
     'header.home': 'Inici del repositori',
-    'header.title': 'Repositori d’Iniciatives en Salut Mental\nde les Universitats Valencianes',
+    'header.title': 'Repositori d’Iniciatives en Salut Mental',
     'language.label': 'Llengua',
     'intro.eyebrow': 'RECURSOS UNIVERSITARIS · COMUNITAT VALENCIANA',
     'intro.title': 'Iniciatives per al benestar emocional',
-    'intro.description': 'Explora programes, recursos i accions de les universitats valencianes per a promoure la salut mental de la seua comunitat.',
+    'intro.description': 'Explora programes, recursos i accions de les institucions valencianes d’educació superior per a la promoció de la salut mental.',
     'controls.eyebrow': 'EXPLORAR EL REPOSITORI',
     'controls.title': 'Busca i filtra iniciatives',
     'filters.clear': 'Neteja els filtres',

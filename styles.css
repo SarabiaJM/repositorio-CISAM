@@ -111,6 +111,7 @@ a {
 }
 
 .brand-title {
+  margin: 0;
   max-width: 950px;
   min-width: 0;
   color: var(--blue);
@@ -127,6 +128,10 @@ a {
   flex: 0 0 170px;
   gap: 5px;
   min-width: 0;
+}
+
+.language-control[hidden] {
+  display: none;
 }
 
 .language-control label {
