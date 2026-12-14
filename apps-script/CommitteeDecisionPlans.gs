@@ -131,6 +131,7 @@ function cisamRequestReview_(values, map, decision) {
   selectedFields.forEach(function (field) {
     const value = cisamText_(values[map.column('Propuesta — ' + field) - 1]);
     proposals[field] = value;
+    cisamValidateDeleteProposal_(value);
     if (!value.trim()) missing.push(field);
   });
   if (missing.length) {

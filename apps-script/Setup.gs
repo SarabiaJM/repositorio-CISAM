@@ -219,18 +219,10 @@ function cisamConfigureForm_(form) {
 
   const modItems = changeFields.map(function (entry) {
     const field = entry.field;
-    const itemType = field.longText ? FormApp.ItemType.PARAGRAPH_TEXT : FormApp.ItemType.TEXT;
+    const source = sourceItems[field.formTitle];
+    const itemType = source.getType();
     const item = cisamGetOrCreateFormItem_(form, entry.propertyName, CISAM_CFG.FORM.MOD_PREFIX + field.formTitle, itemType);
-    if (field.longText) {
-      const paragraph = item;
-      if (paragraph.isRequired()) paragraph.setRequired(false);
-      if (paragraph.getHelpText() !== CISAM_CFG.FORM.CHANGE_INSTRUCTION) paragraph.setHelpText(CISAM_CFG.FORM.CHANGE_INSTRUCTION);
-      return paragraph;
-    }
-    const text = item;
-    if (text.isRequired()) text.setRequired(false);
-    if (text.getHelpText() !== CISAM_CFG.FORM.CHANGE_INSTRUCTION) text.setHelpText(CISAM_CFG.FORM.CHANGE_INSTRUCTION);
-    return text;
+    return cisamSyncModificationQuestion_(source, item, field);
   });
 
   const ordered = [typeItem, pageNew]
@@ -263,6 +255,21 @@ function cisamConfigureForm_(form) {
     typeItem.createChoice(CISAM_CFG.VALUES.REQUEST_CHANGE, pageChange),
     typeItem.createChoice(CISAM_CFG.VALUES.REQUEST_ARCHIVE, pageArchive)
   ]);
+}
+
+function cisamSyncModificationQuestion_(source, item, field) {
+  const itemType = source.getType();
+  if (item.getType() !== itemType) throw new Error('Convierta primero el tipo MOD sin eliminar la pregunta: ' + field.header);
+  if (item.isRequired()) item.setRequired(false);
+  if (item.getHelpText() !== CISAM_CFG.FORM.CHANGE_INSTRUCTION) item.setHelpText(CISAM_CFG.FORM.CHANGE_INSTRUCTION);
+  if ([FormApp.ItemType.LIST, FormApp.ItemType.MULTIPLE_CHOICE, FormApp.ItemType.CHECKBOX].indexOf(itemType) !== -1) {
+    const original = cisamCastFormItem_(source, itemType);
+    const expected = cisamModificationChoices_(original.getChoices().map(function (choice) { return choice.getValue(); }));
+    if (JSON.stringify(item.getChoices().map(function (choice) { return choice.getValue(); })) !== JSON.stringify(expected)) item.setChoiceValues(expected);
+    if (typeof item.showOtherOption === 'function') item.showOtherOption(false);
+    if (itemType === FormApp.ItemType.CHECKBOX && field.header === 'Ámbito de Actuación') item.setValidation(FormApp.createCheckboxValidation().requireSelectAtMost(2).build());
+  }
+  return item;
 }
 
 function cisamFindUniqueFormItemByTitle_(form, title) {

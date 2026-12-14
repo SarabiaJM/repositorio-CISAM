@@ -145,9 +145,13 @@ function cisamProcessChangeRequest_(response, answers, responseId) {
   const missingProposals = selectedFields.filter(function (field) {
     return !proposalByHeader[field].trim();
   });
-  const validation = missingProposals.length
-    ? 'BLOQUEADA: faltan propuestas para ' + missingProposals.join(' | ')
-    : 'Correcta';
+  const proposalErrors = missingProposals.map(function (field) { return 'Falta propuesta para ' + field; });
+  selectedFields.forEach(function (field) {
+    // No se crea una solicitud ambigua que pudiera aprobar un cliente antiguo.
+    // La respuesta íntegra permanece en Forms y en su hoja de respuestas.
+    cisamValidateDeleteProposal_(proposalByHeader[field]);
+  });
+  const validation = proposalErrors.length ? 'BLOQUEADA: ' + proposalErrors.join(' | ') : 'Correcta';
 
   const requestId = cisamNextSequentialId_(requests, requestMap.column('ID de solicitud'), /^CAMBIO-(\d+)$/i, 'CAMBIO-', 4);
   const requestRowNumber = cisamNextDataRow_(requests, requestMap.column('ID de solicitud'));
