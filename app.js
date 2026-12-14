@@ -52,7 +52,7 @@ const TRANSLATIONS = deepFreeze({
     'controls.title': 'Busca y filtra iniciativas',
     'filters.clear': 'Limpiar filtros',
     'filters.all': 'Todos',
-    'filter.university': 'Universidad',
+    'filter.university': 'Centro',
     'filter.scope': 'Ámbito de actuación',
     'filter.type': 'Tipo de actividad',
     'filter.timing': 'Temporalidad',
@@ -65,8 +65,8 @@ const TRANSLATIONS = deepFreeze({
     'sort.ariaLabel': 'Ordenar resultados',
     'sort.nameAsc': 'Nombre (A–Z)',
     'sort.nameDesc': 'Nombre (Z–A)',
-    'sort.universityAsc': 'Universidad (A–Z)',
-    'sort.universityDesc': 'Universidad (Z–A)',
+    'sort.universityAsc': 'Centro (A–Z)',
+    'sort.universityDesc': 'Centro (Z–A)',
     'results.title': 'Iniciativas',
     'results.one': '1 resultado',
     'results.many': '{count} resultados',
@@ -105,7 +105,7 @@ const TRANSLATIONS = deepFreeze({
     'card.initiative': 'la iniciativa',
     'card.fallbackTag': 'Iniciativa',
     'detail.id': 'Identificador',
-    'detail.university': 'Universidad',
+    'detail.university': 'Centro',
     'detail.unit': 'Vicerrectorado o unidad funcional',
     'detail.technical': 'Unidad técnica, gestora o administrativa',
     'detail.description': 'Descripción',
@@ -135,7 +135,7 @@ const TRANSLATIONS = deepFreeze({
     'controls.title': 'Busca i filtra iniciatives',
     'filters.clear': 'Neteja els filtres',
     'filters.all': 'Totes les opcions',
-    'filter.university': 'Universitat',
+    'filter.university': 'Centre',
     'filter.scope': 'Àmbit d’actuació',
     'filter.type': 'Tipus d’activitat',
     'filter.timing': 'Temporalitat',
@@ -148,8 +148,8 @@ const TRANSLATIONS = deepFreeze({
     'sort.ariaLabel': 'Ordena els resultats',
     'sort.nameAsc': 'Nom (A–Z)',
     'sort.nameDesc': 'Nom (Z–A)',
-    'sort.universityAsc': 'Universitat (A–Z)',
-    'sort.universityDesc': 'Universitat (Z–A)',
+    'sort.universityAsc': 'Centre (A–Z)',
+    'sort.universityDesc': 'Centre (Z–A)',
     'results.title': 'Iniciatives',
     'results.one': '1 resultat',
     'results.many': '{count} resultats',
@@ -188,7 +188,7 @@ const TRANSLATIONS = deepFreeze({
     'card.initiative': 'la iniciativa',
     'card.fallbackTag': 'Iniciativa',
     'detail.id': 'Identificador',
-    'detail.university': 'Universitat',
+    'detail.university': 'Centre',
     'detail.unit': 'Vicerectorat o unitat funcional',
     'detail.technical': 'Unitat tècnica, gestora o administrativa',
     'detail.description': 'Descripció',
@@ -772,6 +772,13 @@ function currentFilterSelections() {
   return selections;
 }
 
+function centreRank(value) {
+  const name = normalizeSearch(value);
+  const patterns = [/valencia.*estudi|^universitat de valencia$/, /politecnica/, /alacant|alicante/, /jaume/, /miguel hernandez/, /ceu|cardenal herrera/, /catolica/, /internacional/, /europea/, /isea|institut.*artisti/];
+  const rank = patterns.findIndex((pattern) => pattern.test(name));
+  return rank < 0 ? patterns.length : rank;
+}
+
 function buildFilters(selections = {}) {
   const container = $('filters');
   const locale = LANGUAGE_CONFIG[state.language].locale;
@@ -781,7 +788,7 @@ function buildFilters(selections = {}) {
   FILTERS.forEach(([key, labelKey]) => {
     const options = [...(state.filterOptions.get(key) || [])]
       .map((canonical) => ({ canonical, visible: translateCanonicalValue(key, canonical) }))
-      .sort((first, second) => collator.compare(first.visible, second.visible));
+      .sort((first, second) => (key === 'university' ? centreRank(first.canonical) - centreRank(second.canonical) : 0) || collator.compare(first.visible, second.visible));
     const wrapper = document.createElement('div');
     const label = document.createElement('label');
     const select = document.createElement('select');
