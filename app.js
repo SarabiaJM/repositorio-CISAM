@@ -328,6 +328,7 @@ const CANONICAL_VALUE_TRANSLATIONS = deepFreeze({
     'Subvenciones externas': 'Subvencions externes'
   },
   cost: {
+    'Recursos propios y/o conveniado': 'Recursos propis i/o conveniats',
     '1000€': '1000€',
     '1001 - 3000€': '1001 - 3000€',
     '> 3001€': '> 3001€',
