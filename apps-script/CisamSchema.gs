@@ -145,7 +145,7 @@ const CISAM_CFG = Object.freeze({
     JUSTIFICATION: 'Resumen o justificación de los cambios',
     FIELDS_TO_CHANGE: 'Campos que desea modificar',
     MOD_PREFIX: 'MOD — ',
-    CHANGE_INSTRUCTION: 'Cumplimente únicamente los campos que desea modificar. Un campo vacío conservará su valor actual. Para eliminar expresamente el contenido de un campo, escriba [ELIMINAR].'
+    CHANGE_INSTRUCTION: 'Cumplimente únicamente los campos que desea modificar. Un campo vacío conservará su valor actual. Para eliminar expresamente el contenido de un campo, escriba o seleccione [ELIMINAR]. En las casillas, no combine [ELIMINAR] con otras opciones.'
   }),
   FORM_SOURCE_ORDER: Object.freeze([
     'Universidad',
@@ -198,6 +198,19 @@ function cisamRequestHeaders_() {
   return CISAM_CFG.REQUEST_BASE_HEADERS
     .concat(CISAM_FIELD_DEFS.map(function (field) { return 'Propuesta — ' + field.header; }))
     .concat(CISAM_CFG.REQUEST_END_HEADERS);
+}
+
+/** Opciones originales, en el mismo orden, más la orden explícita de borrado. */
+function cisamModificationChoices_(choices) {
+  return choices.filter(function (choice) { return choice !== CISAM_CFG.VALUES.DELETE_TOKEN; })
+    .concat([CISAM_CFG.VALUES.DELETE_TOKEN]);
+}
+
+function cisamValidateDeleteProposal_(value) {
+  const parts = splitCisamMulti_(value);
+  if (parts.some(function (part) { return part.trim().toUpperCase() === CISAM_CFG.VALUES.DELETE_TOKEN; }) && parts.length !== 1) {
+    throw new Error('No combine [ELIMINAR] con otras opciones.');
+  }
 }
 
 function cisamPropertyKeyForItem_(name) {
