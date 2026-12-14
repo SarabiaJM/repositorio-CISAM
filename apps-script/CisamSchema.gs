@@ -210,7 +210,7 @@ function normalizeCisamHeader_(value) {
 
 function normalizeCisamTitle_(value) {
   const title = normalizeCisamHeader_(value);
-  return title === 'Centro' ? 'Universidad' : title;
+  return ['Centro', 'Institución'].indexOf(title) !== -1 ? 'Universidad' : title;
 }
 
 function cisamText_(value) {
