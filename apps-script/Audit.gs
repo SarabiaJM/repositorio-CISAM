@@ -73,6 +73,8 @@ function auditarConfiguracionCisam() {
   }
   cisamAuditTriggers_(result, issues);
   result.ok = issues.length === 0;
+  console.log(JSON.stringify({ ok: result.ok, issues: issues, form: result.form,
+    initiatives: result.initiatives, publication: result.publication }));
   return result;
 }
 
@@ -202,8 +204,7 @@ function cisamAuditForm_(result, issues) {
     CISAM_CFG.FORM.SELECT_INITIATIVE,
     CISAM_CFG.FORM.SELECT_ARCHIVE_INITIATIVE,
     CISAM_CFG.FORM.ARCHIVE_REASON,
-    CISAM_CFG.FORM.JUSTIFICATION,
-    CISAM_CFG.FORM.FIELDS_TO_CHANGE
+    CISAM_CFG.FORM.JUSTIFICATION
   ].concat(CISAM_CFG.FORM_SOURCE_ORDER)
     .concat(CISAM_FIELD_DEFS.map(function (field) { return CISAM_CFG.FORM.MOD_PREFIX + field.formTitle; }));
   const duplicates = requiredTitles.filter(function (title) {
@@ -214,6 +215,14 @@ function cisamAuditForm_(result, issues) {
   const archiveSelectorItem = items.filter(function (item) { return normalizeCisamTitle_(item.getTitle()) === normalizeCisamTitle_(CISAM_CFG.FORM.SELECT_ARCHIVE_INITIATIVE); })[0];
   const wrongOption = 'No especificado / No aplica / No aplica';
   const wrongOptions = [];
+  const automaticFrom = PropertiesService.getScriptProperties().getProperty('CISAM_AUTO_FIELDS_FROM');
+  const legacySelection = items.filter(function (item) {
+    return normalizeCisamTitle_(item.getTitle()) === normalizeCisamTitle_(CISAM_CFG.FORM.FIELDS_TO_CHANGE);
+  });
+  if (automaticFrom && (!Number.isFinite(Date.parse(automaticFrom)) ||
+      legacySelection.length !== 1 || legacySelection[0].asCheckboxItem().isRequired())) {
+    issues.push('La detección automática no tiene una fecha válida o su pregunta histórica no está conservada como opcional.');
+  }
   items.forEach(function (item) {
     cisamFormChoices_(item).forEach(function (choice) {
       if (choice === wrongOption) wrongOptions.push(item.getTitle());
@@ -224,6 +233,7 @@ function cisamAuditForm_(result, issues) {
   result.form = {
     formId: form.getId(),
     itemCount: items.length,
+    automaticFieldsFrom: automaticFrom || '',
     typeQuestionIsFirst: Boolean(typeItem && typeItem.getIndex() === 0),
     missingOrDuplicatedManagedTitles: duplicates,
     selectorCount: selectorChoices.length,
