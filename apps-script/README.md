@@ -172,3 +172,19 @@ Después de superar todas las pruebas:
 - Google Forms y Google Sheets no comparten una transacción. Las filas de Sheets se actualizan atómicamente; la sincronización del selector se ejecuta inmediatamente después y se reintenta diariamente si falla.
 - `FormResponse.submit()` no activa un activador instalable de envío. Las pruebas integrales deben hacerse desde el formulario publicado de la copia.
 - Al cambiar el destino de respuestas de una copia del formulario, Google puede crear otra pestaña de respuestas. No añada columnas auxiliares a ninguna pestaña de respuestas.
+# Detección automática de propuestas
+
+`activarDeteccionAutomaticaCampos()` es una migración limitada, sin ejecutar
+`configurarPaquete0`, modificar filas existentes ni instalar activadores.
+Se debe desplegar primero `FormSubmit.gs` y `Setup.gs`. La migración guarda una
+fecha de corte idempotente en `CISAM_AUTO_FIELDS_FROM` y retira la pregunta de
+selección del recorrido visible, conservándola opcional en una sección histórica
+inaccesible tras los puntos de envío. No se elimina físicamente para conservar
+sus respuestas históricas en Forms.
+
+Las respuestas posteriores al corte deducen los campos de los `MOD —` no vacíos;
+las anteriores mantienen la selección explícita. Las solicitudes ya almacenadas
+no se recalculan. La columna administrativa de campos se mantiene para que la
+revisión siga usando el mismo contrato. Una respuesta sin propuestas se registra
+como error, sin crear una solicitud. `[ELIMINAR]` permite vaciar y no puede
+combinarse con opciones adicionales. Las casillas sustituyen el conjunto completo.

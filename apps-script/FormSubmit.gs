@@ -132,7 +132,9 @@ function cisamProcessChangeRequest_(response, answers, responseId) {
   const cisamId = idMatch[1].toUpperCase();
   cisamFindMasterRowById_(master, masterMap, cisamId);
 
-  const selectedFields = uniqueCisam_(splitCisamMulti_(cisamRawAnswer_(answers, CISAM_CFG.FORM.FIELDS_TO_CHANGE)));
+  const cutover = PropertiesService.getScriptProperties().getProperty('CISAM_AUTO_FIELDS_FROM');
+  const automatic = Boolean(cutover && response.getTimestamp().getTime() >= Date.parse(cutover));
+  const selectedFields = cisamDetectChangeFields_(answers, automatic);
   if (!selectedFields.length) throw new Error('La solicitud no incluye campos para modificar.');
   const editableHeaders = CISAM_FIELD_DEFS.map(function (field) { return field.header; });
   const invalidFields = selectedFields.filter(function (field) { return editableHeaders.indexOf(field) === -1; });
@@ -189,6 +191,16 @@ function cisamProcessChangeRequest_(response, answers, responseId) {
     cisamUpdateRowRequest_(requests.getSheetId(), requestRowNumber, 1, row),
     cisamUpdateRowRequest_(registry.getSheetId(), registryRowNumber, 1, registryRow)
   ]);
+}
+
+/** Las respuestas previas al cambio conservan la selección explícita original. */
+function cisamDetectChangeFields_(answers, automatic) {
+  if (!automatic) {
+    return uniqueCisam_(splitCisamMulti_(cisamRawAnswer_(answers, CISAM_CFG.FORM.FIELDS_TO_CHANGE)));
+  }
+  return CISAM_FIELD_DEFS.filter(function (field) {
+    return cisamText_(cisamRawAnswer_(answers, CISAM_CFG.FORM.MOD_PREFIX + field.formTitle)).trim() !== '';
+  }).map(function (field) { return field.header; });
 }
 
 function cisamNextSequentialId_(sheet, idColumn, pattern, prefix, minimumDigits) {

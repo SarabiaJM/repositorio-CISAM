@@ -197,8 +197,8 @@ function cisamConfigureForm_(form) {
   const justification = cisamGetOrCreateFormItem_(form, 'JUSTIFICATION', CISAM_CFG.FORM.JUSTIFICATION, FormApp.ItemType.PARAGRAPH_TEXT)
     ;
   if (!justification.isRequired()) justification.setRequired(true);
-  const fields = cisamGetOrCreateFormItem_(form, 'FIELDS_TO_CHANGE', CISAM_CFG.FORM.FIELDS_TO_CHANGE, FormApp.ItemType.CHECKBOX)
-    ;
+  const legacySection = cisamArchiveFieldSelection_(form);
+  const fields = cisamFindUniqueFormItemByTitle_(form, CISAM_CFG.FORM.FIELDS_TO_CHANGE);
   // Las dos secciones comparten el orden visual castellano-valenciano.
   // El índice original identifica las preguntas MOD ya guardadas en propiedades.
   const fieldsByTitle = new Map(CISAM_FIELD_DEFS.map(function (field, index) {
@@ -210,12 +210,6 @@ function cisamConfigureForm_(form) {
   if (changeFields.some(function (entry) { return !entry; }) || new Set(changeFields).size !== CISAM_FIELD_DEFS.length) {
     throw new Error('El orden del formulario no coincide con los campos modificables.');
   }
-  const expectedFieldChoices = changeFields.map(function (entry) { return entry.field.header; });
-  const currentFieldChoices = fields.getChoices().map(function (choice) { return choice.getValue(); });
-  if (JSON.stringify(currentFieldChoices) !== JSON.stringify(expectedFieldChoices)) {
-    fields.setChoiceValues(expectedFieldChoices);
-  }
-  if (!fields.isRequired()) fields.setRequired(true);
 
   const modItems = changeFields.map(function (entry) {
     const field = entry.field;
@@ -227,8 +221,8 @@ function cisamConfigureForm_(form) {
 
   const ordered = [typeItem, pageNew]
     .concat(CISAM_CFG.FORM_SOURCE_ORDER.map(function (title) { return sourceItems[title]; }))
-    .concat([pageChange, selector, justification, fields])
-    .concat(modItems).concat([pageArchive, archiveSelector, archiveReason]);
+    .concat([pageChange, selector, justification])
+    .concat(modItems).concat([pageArchive, archiveSelector, archiveReason, legacySection, fields]);
 
   const orderedIds = {};
   ordered.forEach(function (item) { orderedIds[String(item.getId())] = true; });
@@ -255,6 +249,39 @@ function cisamConfigureForm_(form) {
     typeItem.createChoice(CISAM_CFG.VALUES.REQUEST_CHANGE, pageChange),
     typeItem.createChoice(CISAM_CFG.VALUES.REQUEST_ARCHIVE, pageArchive)
   ]);
+}
+
+/** Migración limitada: no borra preguntas, respuestas, hojas, datos ni activadores. */
+function activarDeteccionAutomaticaCampos() {
+  const form = cisamForm_();
+  cisamFormItemCache_ = form.getItems();
+  const section = cisamArchiveFieldSelection_(form);
+  const selection = cisamFindUniqueFormItemByTitle_(form, CISAM_CFG.FORM.FIELDS_TO_CHANGE);
+  form.moveItem(section.getIndex(), form.getItems().length - 1);
+  form.moveItem(selection.getIndex(), form.getItems().length - 1);
+  return { formId: form.getId(), cutover: PropertiesService.getScriptProperties()
+    .getProperty('CISAM_AUTO_FIELDS_FROM'), legacyQuestionRequired: selection.asCheckboxItem().isRequired() };
+}
+
+function cisamArchiveFieldSelection_(form) {
+  const selection = cisamFindUniqueFormItemByTitle_(form, CISAM_CFG.FORM.FIELDS_TO_CHANGE).asCheckboxItem();
+  const properties = PropertiesService.getScriptProperties();
+  // Primero fija el corte: los envíos durante la migración ya se interpretan automáticamente.
+  if (!properties.getProperty('CISAM_AUTO_FIELDS_FROM')) {
+    properties.setProperty('CISAM_AUTO_FIELDS_FROM', new Date().toISOString());
+  }
+  const section = cisamGetOrCreateFormItem_(form, 'SECTION_LEGACY_FIELDS',
+    'Archivo histórico — no cumplimentar', FormApp.ItemType.PAGE_BREAK);
+  selection.setRequired(false);
+  // Forms aplica la navegación de una sección en el salto que la sigue.
+  // Todos los recorridos activos finalizan antes de esta sección histórica.
+  section.setGoToPage(FormApp.PageNavigationType.SUBMIT);
+  ['SECTION_CHANGE', 'SECTION_ARCHIVE'].forEach(function (key) {
+    const title = CISAM_CFG.FORM[key];
+    cisamFindUniqueFormItemByTitle_(form, title).asPageBreakItem()
+      .setGoToPage(FormApp.PageNavigationType.SUBMIT);
+  });
+  return section;
 }
 
 function cisamSyncModificationQuestion_(source, item, field) {
