@@ -73,6 +73,8 @@ function auditarConfiguracionCisam() {
   }
   cisamAuditTriggers_(result, issues);
   result.ok = issues.length === 0;
+  console.log(JSON.stringify({ ok: result.ok, issues: issues, form: result.form,
+    initiatives: result.initiatives, publication: result.publication }));
   return result;
 }
 
